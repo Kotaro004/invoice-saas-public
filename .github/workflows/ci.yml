@@ -1,0 +1,96 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main, "feat/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    name: Install, migrate, test, typecheck, lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: invoice_saas_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d invoice_saas_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7.4.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/invoice_saas_test?schema=public
+      REDIS_URL: redis://localhost:6379
+      BETTER_AUTH_SECRET: ci-only-secret-value-at-least-32-characters-long
+      BETTER_AUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      EMAIL_FROM: "Invoice SaaS <no-reply@example.test>"
+      RESEND_API_KEY: re_replace_me
+      STRIPE_SECRET_KEY: sk_test_ci_placeholder
+      STRIPE_WEBHOOK_SECRET: whsec_ci_placeholder
+      STRIPE_PRO_PRICE_ID: price_ci_placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+      - run: npm ci --no-audit --no-fund
+      - name: Verify Railway worker uses Dockerfile CMD
+        run: bash scripts/check-worker-command.sh
+      - name: Dependency vulnerability audit
+        run: npm audit --audit-level=high
+      - name: Generate Prisma Client
+        run: npx prisma generate
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+      - name: Run integration tests
+        run: npm test
+      - name: Test real worker SIGTERM shutdown
+        run: npm run smoke:worker-sigterm
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Production build
+        run: npm run build
+  secrets:
+    name: Secret scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install Gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz | tar -xz -C /usr/local/bin gitleaks
+      - name: Scan repository history for secrets
+        run: gitleaks detect --source . --redact --verbose --exit-code 1
+  container-smoke:
+    name: Build production images and smoke-test Compose healthchecks
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and smoke-test web, worker, migrations, PostgreSQL and Redis
+        run: sh scripts/smoke-compose.sh

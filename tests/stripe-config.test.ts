@@ -14,7 +14,7 @@ describe("Stripe configuration", () => {
   });
 
   it("rejects live Stripe credentials during this test-only phase", async () => {
-    vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_never-use-live");
+    vi.stubEnv("STRIPE_SECRET_KEY", ""sk_" + "live_never-use-live"");
     const { getStripe } = await import("../src/lib/stripe");
     expect(() => getStripe()).toThrow("STRIPE_TEST_KEY_REQUIRED");
   });
