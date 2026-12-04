@@ -1,0 +1,9 @@
+import { NextResponse } from "next/server";
+import { requireOrganizationContext } from "@/lib/tenancy/organization-context";
+import { tenantErrorResponse } from "@/lib/tenancy/tenant-response";
+import { productSchema } from "@/lib/billing/schemas";
+import { deleteProduct, getProduct, updateProduct } from "@/lib/billing/catalog-service";
+type Ctx = { params: Promise<{ id: string }> };
+export async function GET(_r: Request, c: Ctx) { try { const ctx = await requireOrganizationContext(); const { id } = await c.params; const product = await getProduct(ctx, id); return product ? NextResponse.json({ product }) : NextResponse.json({ error: "Product not found." }, { status: 404 }); } catch (e) { return tenantErrorResponse(e); } }
+export async function PATCH(req: Request, c: Ctx) { try { const ctx = await requireOrganizationContext(); const { id } = await c.params; const parsed = productSchema.safeParse(await req.json()); if (!parsed.success) return NextResponse.json({ error: "Invalid product data.", details: parsed.error.flatten().fieldErrors }, { status: 400 }); const ok = await updateProduct(ctx, id, parsed.data); return ok ? NextResponse.json({ success: true }) : NextResponse.json({ error: "Product not found." }, { status: 404 }); } catch (e) { if (e instanceof SyntaxError) return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); if (e instanceof Error && e.message === "TAX_RATE_NOT_FOUND") return NextResponse.json({ error: "Tax rate not found." }, { status: 404 }); return tenantErrorResponse(e); } }
+export async function DELETE(_r: Request, c: Ctx) { try { const ctx = await requireOrganizationContext(); const { id } = await c.params; const ok = await deleteProduct(ctx, id); return ok ? NextResponse.json({ success: true }) : NextResponse.json({ error: "Product not found." }, { status: 404 }); } catch (e) { return tenantErrorResponse(e); } }

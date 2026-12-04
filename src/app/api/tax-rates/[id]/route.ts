@@ -1,0 +1,10 @@
+import { NextResponse } from "next/server";
+import { requireOrganizationContext } from "@/lib/tenancy/organization-context";
+import { tenantErrorResponse } from "@/lib/tenancy/tenant-response";
+import { taxRateSchema } from "@/lib/billing/schemas";
+import { deleteTaxRate, getTaxRate, updateTaxRate } from "@/lib/billing/catalog-service";
+function isUniqueConflict(error: unknown) { return typeof error === "object" && error !== null && "code" in error && error.code === "P2002"; }
+type Ctx = { params: Promise<{ id: string }> };
+export async function GET(_r: Request, c: Ctx) { try { const ctx = await requireOrganizationContext(); const { id } = await c.params; const taxRate = await getTaxRate(ctx, id); return taxRate ? NextResponse.json({ taxRate }) : NextResponse.json({ error: "Tax rate not found." }, { status: 404 }); } catch (e) { return tenantErrorResponse(e); } }
+export async function PATCH(req: Request, c: Ctx) { try { const ctx = await requireOrganizationContext(); const { id } = await c.params; const parsed = taxRateSchema.safeParse(await req.json()); if (!parsed.success) return NextResponse.json({ error: "Invalid tax rate data.", details: parsed.error.flatten().fieldErrors }, { status: 400 }); const ok = await updateTaxRate(ctx, id, parsed.data); return ok ? NextResponse.json({ success: true }) : NextResponse.json({ error: "Tax rate not found." }, { status: 404 }); } catch (e) { if (e instanceof SyntaxError) return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 }); if (isUniqueConflict(e)) return NextResponse.json({ error: "A tax rate with this name already exists in the organization." }, { status: 409 }); return tenantErrorResponse(e); } }
+export async function DELETE(_r: Request, c: Ctx) { try { const ctx = await requireOrganizationContext(); const { id } = await c.params; const ok = await deleteTaxRate(ctx, id); return ok ? NextResponse.json({ success: true }) : NextResponse.json({ error: "Tax rate not found." }, { status: 404 }); } catch (e) { return tenantErrorResponse(e); } }

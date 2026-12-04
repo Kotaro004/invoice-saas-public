@@ -1,0 +1,248 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+model User {
+  id String @id
+  name String
+  email String @unique
+  emailVerified Boolean @default(false)
+  image String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sessions Session[]
+  accounts Account[]
+  memberships Membership[]
+}
+model Session {
+  id String @id
+  expiresAt DateTime
+  token String @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+model Account {
+  id String @id
+  accountId String
+  providerId String
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken String? @db.Text
+  refreshToken String? @db.Text
+  idToken String? @db.Text
+  accessTokenExpiresAt DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope String?
+  password String? @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId])
+  @@unique([providerId, accountId])
+}
+model Verification {
+  id String @id
+  identifier String
+  value String @db.Text
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([identifier])
+}
+model Organization {
+  id String @id @default(cuid())
+  name String
+  createdAt DateTime @default(now())
+  memberships Membership[]
+  customers Customer[]
+  products Product[]
+  taxRates TaxRate[]
+  documents Document[]
+  documentCounters DocumentCounter[]
+  emailLogs EmailLog[]
+  subscription Subscription?
+}
+model Membership {
+  userId String
+  organizationId String
+  role OrganizationRole @default(MEMBER)
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@id([userId, organizationId])
+  @@index([organizationId])
+}
+model Customer {
+  id String @id @default(cuid())
+  organizationId String
+  name String
+  email String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documents Document[]
+  @@unique([id, organizationId])
+  @@index([organizationId, createdAt])
+}
+model Product {
+  id String @id @default(cuid())
+  organizationId String
+  name String
+  description String?
+  unitPriceCents Int
+  taxRateId String?
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxRate TaxRate? @relation(fields: [taxRateId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  @@index([organizationId, createdAt])
+}
+model TaxRate {
+  id String @id @default(cuid())
+  organizationId String
+  name String
+  percentage Decimal @db.Decimal(7, 4)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  products Product[]
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+model Document {
+  id String @id @default(cuid())
+  organizationId String
+  type DocumentType
+  customerId String
+  customerNameSnapshot String
+  issuerNameSnapshot String @default("Empresa de demostración")
+  customerEmailSnapshot String?
+  series String
+  year Int
+  number Int?
+  status DocumentStatus
+  issueDate DateTime
+  dueDate DateTime?
+  currency String @default("EUR")
+  notes String?
+  subtotalCents Int @default(0)
+  taxTotalCents Int @default(0)
+  totalCents Int @default(0)
+  sourceQuoteId String? @unique
+  issuedAt DateTime?
+  acceptedAt DateTime?
+  cancelledAt DateTime?
+  pdfStorageKey String?
+  pdfGeneratedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  lines DocumentLine[]
+  sourceQuote Document? @relation("QuoteConversion", fields: [sourceQuoteId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  convertedInvoice Document? @relation("QuoteConversion")
+  emailLogs EmailLog[]
+  @@unique([id, organizationId])
+  @@unique([sourceQuoteId, organizationId])
+  @@unique([organizationId, series, year, number])
+  @@index([organizationId, type, status, issueDate])
+}
+model DocumentLine {
+  id String @id @default(cuid())
+  documentId String
+  position Int
+  description String
+  quantity Decimal @db.Decimal(12, 3)
+  unitPriceCents Int
+  taxPercentage Decimal @db.Decimal(7, 4)
+  lineSubtotalCents Int
+  taxAmountCents Int
+  lineTotalCents Int
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  @@unique([documentId, position])
+  @@index([documentId])
+}
+model DocumentCounter {
+  id String @id @default(cuid())
+  organizationId String
+  series String
+  year Int
+  lastNumber Int @default(0)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@unique([organizationId, series, year])
+}
+enum DocumentType {
+  QUOTE
+  INVOICE
+}
+enum DocumentStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  ISSUED
+  PAID
+  CANCELLED
+}
+enum OrganizationRole {
+  ADMIN
+  MEMBER
+}
+enum EmailLogStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+model EmailLog {
+  id String @id @default(cuid())
+  organizationId String
+  documentId String
+  recipient String
+  status EmailLogStatus @default(QUEUED)
+  resendId String?
+  error String? @db.Text
+  queuedAt DateTime @default(now())
+  sentAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  @@index([organizationId, documentId, createdAt])
+  @@index([status, createdAt])
+}
+
+
+model Subscription {
+  id String @id @default(cuid())
+  organizationId String @unique
+  stripeStatus String @default("none")
+  stripeCustomerId String? @unique
+  stripeSubscriptionId String? @unique
+  stripePriceId String?
+  currentPeriodStart DateTime?
+  currentPeriodEnd DateTime?
+  cancelAtPeriodEnd Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model BillingEvent {
+  id String @id @default(cuid())
+  stripeEventId String @unique
+  eventType String
+  stripeCreatedAt DateTime?
+  processedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  @@index([eventType, createdAt])
+}

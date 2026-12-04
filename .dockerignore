@@ -1,0 +1,17 @@
+.git
+.github
+node_modules
+.next
+coverage
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.data
+tests
+docs
+README.md
+DECISIONES.md
+docker-compose*.yml
+railway*.toml
