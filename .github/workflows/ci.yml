@@ -41,6 +41,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/invoice_saas_test?schema=public
       REDIS_URL: redis://localhost:6379
+      DEMO_MODE: "false"
       BETTER_AUTH_SECRET: ci-only-secret-value-at-least-32-characters-long
       BETTER_AUTH_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -49,6 +50,10 @@ jobs:
       STRIPE_SECRET_KEY: sk_test_ci_placeholder
       STRIPE_WEBHOOK_SECRET: whsec_ci_placeholder
       STRIPE_PRO_PRICE_ID: price_ci_placeholder
+      R2_ACCOUNT_ID: ci-placeholder
+      R2_ACCESS_KEY_ID: ci-placeholder
+      R2_SECRET_ACCESS_KEY: ci-placeholder
+      R2_BUCKET: invoice-saas-ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
