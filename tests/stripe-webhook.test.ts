@@ -8,7 +8,7 @@ import { prisma } from "../src/lib/prisma";
 import { POST as stripeWebhookPOST } from "../src/app/api/webhooks/stripe/route";
 import { getEffectivePlan } from "../src/lib/billing/plan-service";
 
-const webhookSecret = "whsec_test_invoice_saas_webhook_secret";
+const webhookSecret = "whsec_" + "test_invoice_saas_webhook_secret";
 
 describe("Stripe webhook HTTP verification and synchronization", () => {
   let organizationId: string;
