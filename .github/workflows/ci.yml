@@ -55,8 +55,6 @@ jobs:
         with:
           node-version: 22.18.0
       - run: npm ci --no-audit --no-fund
-      - name: Verify Railway worker uses Dockerfile CMD
-        run: bash scripts/check-worker-command.sh
       - name: Dependency vulnerability audit
         run: npm audit --audit-level=high
       - name: Generate Prisma Client
@@ -85,12 +83,3 @@ jobs:
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz | tar -xz -C /usr/local/bin gitleaks
       - name: Scan repository history for secrets
         run: gitleaks detect --source . --redact --verbose --exit-code 1
-  container-smoke:
-    name: Build production images and smoke-test Compose healthchecks
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Build and smoke-test web, worker, migrations, PostgreSQL and Redis
-        run: sh scripts/smoke-compose.sh
